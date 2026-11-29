@@ -2789,3 +2789,88 @@ dialog .acts button[value=cancel]{border-radius:12px;color:#5F596B;border-color:
 .inv-ro small{display:block;font-size:11px;line-height:1.4;color:#B8B5C9;word-break:keep-all}
 
 .clue .cf .btn{white-space:nowrap;flex:0 0 auto}
+
+/* ===== 2026-11 UX 개선: 초대 입장 · 카카오 안내 · 알림 기본 켜기 · 에피소드 선택 · 이야기·비밀 합치기 · 내 단서/조사 분리 · 이미지 자리표시 ===== */
+
+/* 핵심 문구 강조: 굵게 + 밑줄 (이야기·비밀 탭) */
+b.em{font-weight:800;color:inherit;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;text-decoration-color:#C0405E;text-decoration-skip-ink:none}
+.em-note{margin:0 0 10px;font-size:12px;line-height:1.5;color:#5B5566}
+.em-note b.em{font-weight:800}
+
+/* 이야기·비밀 합친 탭: 구역 머리글 + 바로가기 */
+.pane h2.part{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;margin:6px 0 12px;padding:11px 14px;border-radius:12px;background:#252333;color:#F4F1FA;font-size:16px;font-weight:800;line-height:1.3;letter-spacing:-.02em}
+.pane h2.part small{font-size:12px;font-weight:600;color:#CFCBE0}
+.pane h2.part.red{background:#7A2B3C;color:#FFF}
+.pane h2.part.red small{color:#F6D5DC}
+.part-sec{scroll-margin-top:150px;margin-bottom:28px}
+.part-sec:last-child{margin-bottom:0}
+.pane h3.sec[id]{scroll-margin-top:150px}
+.jump{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.jump button{min-height:34px;padding:6px 12px;border-radius:999px;border:1px solid #D4CCE6;background:#FFF;color:#4A3F96;font-size:12px;font-weight:700}
+
+/* 카카오톡 인앱 브라우저 안내 */
+.kakao-warn{display:flex;flex-direction:column;gap:10px;margin:12px 0;padding:14px;border-radius:16px;background:#3A2A12;border:1px solid #E6B457;color:#FFF3D6}
+.kakao-warn b{display:block;font-size:15px;color:#FFE3A3}
+.kakao-warn p{margin:4px 0 0;font-size:13px;line-height:1.55;color:#FFF3D6;word-break:keep-all}
+.kakao-warn strong{color:#FFF;text-decoration:underline;text-underline-offset:3px}
+.kakao-warn small{font-size:11px;line-height:1.5;color:#E8D6AA;word-break:keep-all}
+.kakao-warn .kw-b{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.kakao-warn a.btn{background:#FEE500;color:#191600;text-decoration:none;border:0}
+.kakao-warn .btn.ghost{color:#FFF3D6;background:rgba(255,255,255,.08);border-color:rgba(255,243,214,.5)}
+.kakao-warn .nx{color:#FFF3D6;margin-left:auto}
+.kakao-warn.compact{margin:12px 0}
+
+/* 알림 켜기 옵션(기본 체크) · iPhone 안내 */
+.paper label.notif-opt{display:flex;align-items:flex-start;gap:10px;margin:16px 0 4px;padding:12px;border:1.5px solid #6C61D0;border-radius:12px;background:#F1EEFC;color:#252333;font:inherit;letter-spacing:0;cursor:pointer}
+.paper label.notif-opt input{flex:0 0 auto;width:20px;height:20px;min-height:0;margin:2px 0 0;padding:0;accent-color:#6C61D0}
+.notif-opt b{display:block;font-size:14px;color:#252333}
+.notif-opt small{display:block;margin-top:3px;font-size:12px;font-weight:400;line-height:1.5;color:#5C5668;word-break:keep-all}
+.notif-ios{margin:16px 0 4px;padding:10px 12px;border-radius:12px;background:#F4EFE6;color:#4F4A58;font-size:12px;line-height:1.5;word-break:keep-all}
+.notifbar span b{color:#FFF}
+
+/* 초대 링크로 들어온 첫 화면 */
+.lp-invite{margin-top:34px}
+.lp-inv-p{margin:0 0 14px;font-size:14px;line-height:1.6;color:#4F4A58;word-break:keep-all}
+.paper input.code-ro{background:#EEE9F7;color:#252333;font:800 22px var(--mono);letter-spacing:.22em;text-align:center}
+.lp-code{padding:14px;border-radius:12px;background:#EEE9F7;color:#252333;font:800 22px var(--mono);letter-spacing:.22em;text-align:center}
+.lp-go{display:block;width:100%;margin-top:14px;text-align:center}
+.lp-link{display:block;width:100%;margin-top:12px;padding:8px;background:none;color:#716B7B;font-size:12px;text-decoration:underline;text-underline-offset:3px}
+.lp-alt{margin-top:18px}
+.lp-alt>summary{list-style:none;cursor:pointer;padding:13px 16px;border:1px dashed rgba(255,255,255,.3);border-radius:14px;background:rgba(255,255,255,.05);color:#E8E5F3;font-size:14px;font-weight:700;text-align:center}
+.lp-alt>summary::-webkit-details-marker{display:none}
+.lp-alt .lp-case{margin-top:34px}
+
+/* 에피소드 선택: 단계 표시 · 업데이트 예정 */
+.step-n{display:inline-block;margin-right:8px;padding:2px 8px;border-radius:999px;background:#252333;color:#FFF;font:700 10px var(--mono);letter-spacing:.1em;vertical-align:middle}
+.step-h{margin:18px 0 0;font-size:12px;font-weight:700;color:#716B7B}
+.ep-pick legend{margin-bottom:10px}
+.ep-state.soon{background:#EDE6D6;color:#6B5A2E}
+
+/* 이미지 칸 자리표시: 파일이 없어도 접지 않고 칸을 보여 준다 */
+.slot.wide:has(>img)::after{display:none}
+.slot.wide.ph{border:1.5px dashed #B9A97F;border-radius:10px}
+.slot.wide.ph::after{content:"🖼  " attr(data-ph) " · 준비 중";display:grid;font-family:inherit;font-size:12px;font-weight:700;letter-spacing:.02em;color:#8A7E63}
+.bookhead .slot.ph::after,.invhead .slot.ph::after{content:"PHOTO";position:absolute;left:0;right:0;bottom:4px;text-align:center;font:600 9px var(--mono);letter-spacing:.14em;color:#8A7E63}
+
+/* ===== 증거 목록(타일) · 조사실(별도 화면) ===== */
+.evgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 18px}
+.evtile{position:relative;display:flex;flex-direction:column;gap:6px;padding:8px;border:1.5px solid #D9CFB8;border-radius:12px;background:#FBF8F0;color:#252333;text-align:left}
+.evtile.npc{background:#F1EEFC;border-color:#CFC8EE}
+.evtile .evc{position:absolute;top:12px;left:12px;z-index:2;padding:2px 7px;border-radius:999px;background:#252333;color:#FFF;font:700 10px var(--mono);letter-spacing:.08em}
+.evtile .slot.wide{min-height:70px;aspect-ratio:16/10}
+.evtile b{font-size:13px;line-height:1.35;color:#252333;word-break:keep-all}
+.evbar{display:flex;align-items:center;justify-content:space-between;margin:0 0 12px;color:#5B5566;font-size:12px;font-weight:700}
+.ir-back{min-height:38px;padding:8px 14px;border-radius:999px;border:1px solid #CFC8EE;background:#FFF;color:#4A3F96;font-size:13px;font-weight:700}
+.ir-back.wide{display:block;width:100%;margin-top:16px;background:#2A3A57;border-color:#5C7096;color:#FFF}
+.evnav{display:flex;gap:10px;margin-top:14px}
+.evnav button{flex:1;min-height:44px;border-radius:12px;border:1px solid #CFC8EE;background:#FFF;color:#4A3F96;font-weight:700}
+.evnav button:disabled{opacity:.4}
+.invroom{padding:12px;border-radius:16px;background:#1B2A41;border:2px solid #E6B457;color:#F1ECDD}
+.ir-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.ir-who{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.ir-who .slot{flex:0 0 56px;width:56px;height:64px}
+.ir-who div{display:flex;flex-direction:column;gap:2px}
+.ir-who b{font-size:18px;color:#FFF}
+.ir-who small{font-size:12px;color:#CFD6E6}
+.ir-k{font:700 11px var(--mono);letter-spacing:.12em;color:#FFE3A3}
+.ir-help{margin:0 0 12px;font-size:12px;line-height:1.5;color:#CFD6E6;word-break:keep-all}

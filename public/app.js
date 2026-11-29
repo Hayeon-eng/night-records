@@ -4,16 +4,16 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const memory={};
 const saved={get(k,d=null){try{return JSON.parse(localStorage.getItem(k))??d;}catch{return memory[k]??d;}},set(k,v){memory[k]=v;try{localStorage.setItem(k,JSON.stringify(v));}catch{}}};
-let catalog,session=saved.get('nr-session'),state=null,tab='story',archiveId='',invTarget='',pollTimer,busy=false,lastSig='',chatSig='',connected=true,clockOffset=0,chatTarget='',chatOpen=false,justSpent=false;
+let catalog,session=saved.get('nr-session'),state=null,tab='story',archiveId='',invTarget='',invOpen=false,evOpen='',pollTimer,busy=false,lastSig='',chatSig='',connected=true,clockOffset=0,chatTarget='',chatOpen=false,justSpent=false;
 let lastSeenMsg=0,notifiedMsg=0,notifiedEv=0,primed=false,newShared=0,swReg=null,cineStep=0,cineOn=false;
 let drafts=saved.get('nr-drafts',{});const formDrafts={};
 const flipped=new Set(),accOpen=new Set(['사건 소개']),justOpened=new Set(),missing=new Set();
 const THEME_COLOR={noir:'#0E1A31',school:'#10281F',romance:'#2A0F1C',medieval:'#1B1710'};
 const PHASE_DESC={intro:'캐릭터북이 공개됐습니다',r1:'공용 증거 공개 · 조사 토큰 +1',r2:'새 증거 공개 · 조사 토큰 +1',r3:'마지막 증거 공개 · 조사 토큰 +1',final:'최종 추리를 제출하세요',ending:'사건의 진상이 열렸습니다'};
-const MODES={story:'me',time:'me',secret:'me',memo:'me',deduce:'me',clues:'inv',board:'shared',evidence:'shared',ending:'ending',archive:'ending'};
-const MODEBAR={story:['🔒','내 화면 · 본인 외에는 보여주지 마세요'],time:['🔒','내 화면 · 본인 외에는 보여주지 마세요'],secret:['🔒','내 화면 · 본인 외에는 보여주지 마세요'],memo:['🔒','내 메모 · 이 기기에만 저장됩니다'],deduce:['🔒','내 추리 · 제출 전까지 본인만 봅니다'],
-  clues:['🕵','조사 · 내 단서와 다른 인물의 단서'],board:['🗂','단서 · 공개된 단서만 모여 있어요'],evidence:['📁','공용 증거 · 단계마다 모두에게 자동 공개되는 현장 자료'],ending:['📖','엔딩 · 모든 기록이 공개되었습니다'],archive:['📖','전체 기록 · 모든 캐릭터북']};
-const TAB_HELP={clues:'내 단서는 무료로 읽고, 다른 인물의 봉인된 단서는 조사 토큰으로 열어요. 열어 본 단서는 “공개하기”로 알릴 수 있어요.',board:'누군가 공개해 준 단서만 모여요. 내가 가진 단서와 직접 조사한 단서는 조사 탭에 있어요.',evidence:'단계마다 시스템이 모두에게 자동으로 공개하는 현장 자료예요. 인물별 “단서”와는 다릅니다.'};
+const MODES={story:'me',time:'me',secret:'me',mine:'me',memo:'me',deduce:'me',clues:'inv',board:'shared',evidence:'shared',ending:'ending',archive:'ending'};
+const MODEBAR={story:['🔒','내 화면 · 본인 외에는 보여주지 마세요'],mine:['🔒','내 단서 · 본인 외에는 보여주지 마세요'],time:['🔒','내 화면 · 본인 외에는 보여주지 마세요'],secret:['🔒','내 화면 · 본인 외에는 보여주지 마세요'],memo:['🔒','내 메모 · 이 기기에만 저장됩니다'],deduce:['🔒','내 추리 · 제출 전까지 본인만 봅니다'],
+  clues:['🕵','조사 · 다른 인물의 단서를 토큰으로 열어요'],board:['🗂','공개 단서 · 공개된 단서만 모여 있어요'],evidence:['📁','공용 증거 · 단계마다 모두에게 자동 공개되는 현장 자료'],ending:['📖','엔딩 · 모든 기록이 공개되었습니다'],archive:['📖','전체 기록 · 모든 캐릭터북']};
+const TAB_HELP={mine:'내 단서는 나만 읽을 수 있고 토큰이 들지 않아요. “공개하기”로 모두에게, 또는 고른 사람에게만 보여줄 수 있어요.',clues:'다른 인물의 봉인된 단서는 조사 토큰 1개로 열어요. 열어 본 단서는 “공개하기”로 알릴 수 있어요.',board:'누군가 공개해 준 단서만 모여요. 내 단서는 “내 단서” 탭에, 내가 조사한 단서는 “조사” 탭에 있어요.',evidence:'단계마다 시스템이 모두에게 자동으로 공개하는 현장 자료예요. 인물별 “단서”와는 다릅니다.'};
 const TH=k=>state?.scenario_meta?.tab_help?.[k]||TAB_HELP[k];
 const draftKey=()=>session?`${session.code}:${session.member_id}`:'';
 const cineKey=()=>'nr-cine:'+draftKey();
@@ -34,10 +34,12 @@ function sentences(text){const t=String(text??'').trim(),out=[];let cur='',q=0;
   if(cur.trim())out.push(cur.trim());return out;}
 const TIME_RE=/^(\d{1,2}):(\d{2})(?:\s*~\s*\d{1,2}:\d{2})?/;
 const timeKey=s=>{const m=String(s).match(TIME_RE);return m?+m[1]*60+ +m[2]:null;};
+// **핵심 문구** 표기 → 굵게 + 밑줄(.em). 짝이 안 맞는 ** 는 지운다.
+const em=v=>esc(v).replace(/\*\*(.+?)\*\*/g,'<b class="em">$1</b>').replace(/\*\*/g,'');
 function fmt(text){const parts=sentences(text).map((s,i)=>({s,i,k:timeKey(s)}));
   const sorted=parts.filter(x=>x.k!==null).sort((a,b)=>a.k-b.k||a.i-b.i);let j=0;
   return parts.map(x=>x.k===null?x:sorted[j++]).map(x=>{const m=x.s.match(/^(\d{1,2}:\d{2}(?:\s*~\s*\d{1,2}:\d{2})?)\s+([\s\S]*)$/);
-    return m?`<span class="ln t"><i>${esc(m[1])}</i><span>${esc(m[2])}</span></span>`:`<span class="ln">${esc(x.s)}</span>`;}).join('');}
+    return m?`<span class="ln t"><i>${esc(m[1])}</i><span>${em(m[2])}</span></span>`:`<span class="ln">${em(x.s)}</span>`;}).join('');}
 const P=(text,cls='')=>`<div class="txt ${cls}">${fmt(text)}</div>`;
 
 /* ================= 이름 표시: 캐릭터 이름을 크게, 직함, 실제 이름은 작게 ================= */
@@ -51,7 +53,10 @@ const idInline=(w,title=false)=>`<b class="cn">${esc(w.name)}</b>${title&&w.titl
 const idPlain=w=>w.name+(w.real&&w.real!==w.name?`(${w.real})`:'');
 
 /* ================= 공통 조각 ================= */
-function slot(kind,id,cls=''){const url=`/img/${kind}/${id}`;if(cls==='wide'&&missing.has(url))return '';return `<div class="slot ${cls}">${missing.has(url)?'':`<img data-slot src="${url}" alt="">`}</div>`;}
+// 이미지 칸: 파일이 없어도 칸을 접지 않고 자리표시(.ph)를 보여 준다. 파일을 넣으면 자동으로 채워진다.
+const PH_LABEL={clues:'단서 이미지',evidence:'증거 이미지',photos:'인물 사진'};
+function slot(kind,id,cls=''){const url=`/img/${kind}/${id}`,gone=missing.has(url);
+  return `<div class="slot ${cls}${gone?' ph':''}" data-ph="${PH_LABEL[kind]||'IMAGE'}">${gone?'':`<img data-slot src="${url}" alt="">`}</div>`;}
 const facs=()=>[...new Set((state?.roles||catalog.roles).map(r=>r.faction))];
 const fCls=f=>['h','m','n'][Math.min(facs().indexOf(f),2)]||'n';
 const fBadge=f=>`<span class="badge ${{h:'b-han',m:'b-mou',n:'b-non'}[fCls(f)]}">${esc(f)}</span>`;
@@ -84,18 +89,47 @@ function epPlayers(s){if(s.players_label)return s.players_label;
 function episodeCards(){
   const list=catalog.scenarios||[{id:catalog.id,title:catalog.title,summary:catalog.summary,status:'available'}],first=list.find(epReady);
   return list.map(s=>{const ok=epReady(s),pl=epPlayers(s);
-    return `<label class="ep${ok?'':' off'}"><input type="radio" name="scenario" value="${esc(s.id)}" ${s===first?'checked':''} ${ok?'':'disabled'}><span class="ep-card"><span class="ep-top"><span class="ep-stamp">${esc(s.stamp||'CASE FILE')}</span>${s.genre?`<span class="ep-genre">${esc(s.genre)}</span>`:''}<span class="ep-state${ok?' on':''}">${ok?'플레이 가능':'준비 중'}</span></span><b class="ep-title">${esc(s.title)}</b>${s.tagline?`<span class="ep-line">${esc(s.tagline)}</span>`:''}${s.summary?`<span class="ep-syn">${esc(s.summary)}</span>`:''}${pl||s.duration?`<span class="ep-meta">${pl?`<span><small>권장 인원</small>${esc(pl)}</span>`:''}${s.duration?`<span><small>예상 시간</small>${esc(s.duration)}</span>`:''}</span>`:''}</span></label>`;}).join('');}
+    return `<label class="ep${ok?'':' off'}"><input type="radio" name="scenario" value="${esc(s.id)}" ${s===first?'checked':''} ${ok?'':'disabled'}><span class="ep-card"><span class="ep-top"><span class="ep-stamp">${esc(s.stamp||'CASE FILE')}</span>${s.genre?`<span class="ep-genre">${esc(s.genre)}</span>`:''}<span class="ep-state${ok?' on':s.status==='soon'?' soon':''}">${ok?'플레이 가능':s.status==='soon'?'업데이트 예정':'준비 중'}</span></span><b class="ep-title">${esc(s.title)}</b>${s.tagline?`<span class="ep-line">${esc(s.tagline)}</span>`:''}${s.summary?`<span class="ep-syn">${esc(s.summary)}</span>`:''}${pl||s.duration?`<span class="ep-meta">${pl?`<span><small>권장 인원</small>${esc(pl)}</span>`:''}${s.duration?`<span><small>예상 시간</small>${esc(s.duration)}</span>`:''}</span>`:''}</span></label>`;}).join('');}
+
+/* ---- 카카오톡 인앱 브라우저 · 알림 기본 켜기 ---- */
+const UA=navigator.userAgent||'';
+const isKakao=/KAKAOTALK/i.test(UA),isIOS=/iPhone|iPad|iPod/i.test(UA);
+const standalone=!!(window.matchMedia?.('(display-mode: standalone)').matches||navigator.standalone);
+const kakaoOpenUrl=()=>'kakaotalk://web/openExternal?url='+encodeURIComponent(location.href);
+// 카카오톡 안에서 열렸을 때: 알림이 켜지지 않으므로 외부 브라우저(Safari/Chrome)로 열도록 안내한다.
+function kakaoBox(compact=false){if(!isKakao)return '';
+  return `<div class="kakao-warn${compact?' compact':''}" role="alert"><div class="kw-t"><b>카카오톡 안에서 열려 있어요</b><p>이 화면에서는 알림이 켜지지 않을 수 있어요. <strong>Safari·Chrome 같은 외부 브라우저</strong>로 열어서 참여하는 것을 권장해요.</p></div><div class="kw-b"><a class="btn sm" href="${esc(kakaoOpenUrl())}">외부 브라우저로 열기</a><button class="btn sm ghost" type="button" data-action="copy-link">주소 복사</button>${compact?'<button class="nx" type="button" data-action="notif-dismiss" aria-label="닫기">×</button>':''}</div>${compact?'':'<small>열리지 않으면 화면 오른쪽 아래 ⋮ 또는 공유 버튼에서 “다른 브라우저로 열기”(iPhone은 “Safari로 열기”)를 눌러주세요.</small>'}</div>`;}
+// 입장·방 만들기 폼의 알림 옵션: 기본 체크(권장). 버튼을 누르는 순간 브라우저 허용 창을 띄운다.
+function notifOpt(){if(isKakao)return '';
+  if(notifAskable())return `<label class="notif-opt"><input type="checkbox" name="notif" checked><span><b>🔔 알림 받기 (권장)</b><small>다른 앱을 보고 있어도 친구의 채팅과 단서 공개를 알려드려요. 입장할 때 브라우저가 허용 여부를 물어봐요.</small></span></label>`;
+  if(isIOS&&!('Notification' in window)&&!standalone)return `<p class="notif-ios">📱 iPhone은 공유 버튼 → “홈 화면에 추가” 후 그 아이콘으로 열면 알림을 받을 수 있어요.</p>`;
+  return '';}
+const sizeOptions=s=>((s?.players?.length?s.players:[2,6,7,8])).map(n=>`<option value="${n}">${n===2?'2명 (테스트)':n+'명'}</option>`).join('');
 
 function landing(){clearTimeout(pollTimer);state=null;lastSig='';chatSig='';chatOpen=false;primed=false;$('#chat').classList.remove('open');$('#fab').hidden=true;document.body.dataset.mode='home';applyTheme();
-const invite=new URLSearchParams(location.search).get('room')||'';
-$('#app').innerHTML=`${topbar('머더 미스터리','PLAY WITH FRIENDS')}<main class="wrap">
+const invite=(new URLSearchParams(location.search).get('room')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8),hasInvite=invite.length===8;
+const eps=catalog.scenarios||[],firstEp=eps.find(epReady)||eps[0],myName=esc(saved.get('nr-name','')||'');
+const sameRoom=!!session&&session.code===invite;
+const flow=`<section class="lp-flow" aria-label="게임 진행 방식"><div class="lp-flow-head"><span class="mini-kicker">HOW TO PLAY</span><h2>이렇게 진행돼요</h2></div><ol class="lp-steps">${FLOW.map(([n,ic,t])=>`<li><span class="lp-ic" aria-hidden="true">${ic}</span><span class="lp-n">${n}</span><b>${t}</b></li>`).join('')}</ol><button class="btn ghost lp-more" type="button" data-action="tutorial">게임 방법 자세히 보기 <span aria-hidden="true">→</span></button></section>`;
+const resume=session?`<div class="stagebar lp-resume"><div><b>진행하던 사건실이 있어요</b><small>${esc(session.code)} · 이 기기에서 참여 중인 방입니다.</small></div><button class="btn sm" data-action="resume">이어하기</button></div>`:'';
+// 새 방 만들기: STEP 1 에피소드 선택 → STEP 2 방 정보
+const create=`<section class="paper lp-case"><span class="lp-tab">NEW CASE</span><h2>새로운 사건</h2><form id="create-form"><fieldset class="ep-pick"><legend><span class="step-n">STEP 1</span>플레이할 에피소드를 고르세요</legend>${episodeCards()}</fieldset><div class="step-h"><span class="step-n">STEP 2</span>방 정보를 입력하세요</div><label for="create-name">내 이름 또는 닉네임 (친구들이 알아볼 이름)</label><input id="create-name" name="name" maxlength="24" required placeholder="예: 하연" value="${myName}" autocomplete="nickname"><div class="two"><div><label for="size">함께할 인원</label><select id="size" name="size">${sizeOptions(firstEp)}</select></div><div><label for="pace">진행 속도</label><select id="pace" name="pace"><option value="normal">여유롭게 · 약 85분</option><option value="quick">빠르게 · 약 45분</option></select></div></div>${notifOpt()}<button class="btn" type="submit">사건실 만들기 →</button></form></section>`;
+const privacy=acc('개인정보 및 데이터 안내','<p>이름과 대화는 같은 방의 참가자에게만 제공됩니다. 귓속말은 송수신자에게만 표시되며 서버에 저장됩니다. 방과 기록은 생성 7일 후 삭제됩니다. 실명 대신 닉네임을 사용해도 됩니다. 음성·영상 통화는 지원하지 않습니다.</p>');
+const foot=`<div class="foot">${esc(catalog.title)} · PLAYABLE BETA</div>`;
+if(hasInvite){
+  // 초대 링크로 들어온 경우: 그 방으로 입장하는 카드가 맨 위. 방 만들기는 접어 둔다.
+  const joinCard=sameRoom
+    ?`<section class="paper lp-invite"><span class="lp-tab">YOUR ROOM</span><h2>이미 입장한 사건실이에요</h2><p class="lp-inv-p">이 기기에서 참여 중인 방이에요. 이어서 입장하세요.</p><div class="lp-code" aria-label="초대 코드">${esc(invite)}</div><button class="btn lp-go" type="button" data-action="resume">이어하기 →</button></section>`
+    :`<section class="paper lp-invite"><span class="lp-tab">YOU'RE INVITED</span><h2>초대받은 사건실이에요</h2><p class="lp-inv-p">친구가 보낸 초대 링크로 들어왔어요.<br>이름만 입력하면 바로 입장할 수 있어요.</p><form id="join-form"><label for="join-code">초대 코드</label><input id="join-code" class="code-ro" name="code" maxlength="8" minlength="8" required readonly value="${esc(invite)}" autocomplete="off"><label for="join-name">내 이름 또는 닉네임 (친구들이 알아볼 이름)</label><input id="join-name" name="name" maxlength="24" required placeholder="예: 하연" value="${myName}" autocomplete="nickname">${notifOpt()}<button class="btn lp-go" type="submit">이 사건실로 입장하기 →</button></form><button class="lp-link" type="button" data-action="invite-clear">초대 코드가 아니에요 · 처음 화면으로</button></section>`;
+  $('#app').innerHTML=`${topbar('머더 미스터리','PLAY WITH FRIENDS')}<main class="wrap">${kakaoBox()}${joinCard}${sameRoom?'':resume}<details class="lp-alt"><summary>방을 직접 만들고 싶어요</summary>${create}</details>${flow}${privacy}${foot}</main>`;
+  return;}
+$('#app').innerHTML=`${topbar('머더 미스터리','PLAY WITH FRIENDS')}<main class="wrap">${kakaoBox()}
 <section class="brand-hero${session?' compact':''}"><div class="hero-eyebrow"><span class="live-dot"></span> MOBILE MURDER MYSTERY</div><div class="hero-title">친구들과 함께<br><em>진실을 밝혀보세요.</em></div><p class="hero-copy">각자의 역할과 숨겨진 단서로<br>대화하고 추리하는 모바일 게임.</p><div class="hero-tags"><span>친구들과 플레이</span><span>진행자 없이 플레이</span><span>에피소드 선택 가능</span></div>${session?'':'<div class="hero-art"><div class="art-ring"></div><div class="art-file"><span>CASE</span><b>01</b><small>THE TRUTH IS HIDDEN</small></div><div class="art-chip chip-a">🔎 단서</div><div class="art-chip chip-b">♟ 용의자</div><div class="art-chip chip-c">?</div></div>'}</section>
-<section class="lp-flow" aria-label="게임 진행 방식"><div class="lp-flow-head"><span class="mini-kicker">HOW TO PLAY</span><h2>이렇게 진행돼요</h2></div><ol class="lp-steps">${FLOW.map(([n,ic,t])=>`<li><span class="lp-ic" aria-hidden="true">${ic}</span><span class="lp-n">${n}</span><b>${t}</b></li>`).join('')}</ol><button class="btn ghost lp-more" type="button" data-action="tutorial">게임 방법 자세히 보기 <span aria-hidden="true">→</span></button></section>
-${session?`<div class="stagebar lp-resume"><div><b>진행하던 사건실이 있어요</b><small>${esc(session.code)} · 이 기기에서 참여 중인 방입니다.</small></div><button class="btn sm" data-action="resume">이어하기</button></div>`:''}
-<section class="paper lp-case"><span class="lp-tab">NEW CASE</span><h2>새로운 사건</h2><form id="create-form"><fieldset class="ep-pick"><legend>플레이할 에피소드</legend>${episodeCards()}</fieldset><label for="create-name">내 이름 또는 닉네임 (친구들이 알아볼 이름)</label><input id="create-name" name="name" maxlength="24" required placeholder="예: 하연"><div class="two"><div><label for="size">함께할 인원</label><select id="size" name="size">${(((catalog.scenarios||[])[0]||{}).players||[2,6,7,8]).map(n=>`<option value="${n}">${n===2?'2명 (테스트)':n+'명'}</option>`).join('')}</select></div><div><label for="pace">진행 속도</label><select id="pace" name="pace"><option value="normal">여유롭게 · 약 85분</option><option value="quick">빠르게 · 약 45분</option></select></div></div><button class="btn" type="submit">사건실 만들기 →</button></form></section>
-<section class="paper"><h2>초대받은 사건</h2><form id="join-form"><label for="join-code">8자리 초대 코드</label><input id="join-code" name="code" maxlength="8" minlength="8" required value="${esc(invite)}" placeholder="예: AB23CD45" autocomplete="off"><label for="join-name">내 이름 또는 닉네임 (친구들이 알아볼 이름)</label><input id="join-name" name="name" maxlength="24" required placeholder="예: 하연"><button class="btn" type="submit">초대 코드로 입장 →</button></form></section>
-${acc('개인정보 및 데이터 안내','<p>이름과 대화는 같은 방의 참가자에게만 제공됩니다. 귓속말은 송수신자에게만 표시되며 서버에 저장됩니다. 방과 기록은 생성 7일 후 삭제됩니다. 실명 대신 닉네임을 사용해도 됩니다. 음성·영상 통화는 지원하지 않습니다.</p>')}
-<div class="foot">${esc(catalog.title)} · PLAYABLE BETA</div></main>`;}
+${flow}
+${resume}
+${create}
+<section class="paper"><h2>초대받은 사건</h2><form id="join-form"><label for="join-code">8자리 초대 코드</label><input id="join-code" name="code" maxlength="8" minlength="8" required value="" placeholder="예: AB23CD45" autocomplete="off"><label for="join-name">내 이름 또는 닉네임 (친구들이 알아볼 이름)</label><input id="join-name" name="name" maxlength="24" required placeholder="예: 하연" value="${myName}" autocomplete="nickname">${notifOpt()}<button class="btn" type="submit">초대 코드로 입장 →</button></form></section>
+${privacy}${foot}</main>`;}
 async function enter(s){session=s;saved.set('nr-session',s);state=null;tab='story';lastSig='';chatSig='';primed=false;notifiedMsg=0;notifiedEv=0;newShared=0;lastSeenMsg=saved.get('nr-seen:'+draftKey(),0);await poll();window.scrollTo({top:0,behavior:'instant'});}
 
 /* ================= 대기실 ================= */
@@ -105,7 +139,11 @@ const chip=mine?'<span class="rc-chip me">내 캐릭터</span>':member?'<span cl
 const label=mine?'✓ 내가 선택한 역할':member?esc(member.name)+' 님이 선택':sizeOff?'이번 인원에서는 참고인으로 등장해요':'이 캐릭터로 시작';
 return `<div class="flip ${flipped.has(r.id)?'flipped':''} ${mine?'isme':''}" id="card-${r.id}"><button class="face front idb rc${member&&!mine?' taken':''}" data-action="flip" data-id="${r.id}" aria-label="${esc(r.name)} 소개 열기"><span class="rc-top"><span class="rc-fac f${fi}">${esc(r.faction)}</span>${chip}</span><span class="rc-main">${slot('photos',r.id)}<span class="rc-txt"><span class="nm">${esc(r.name)}</span><span class="gp">${esc(r.title)}</span>${member?`<span class="rl">${esc(member.name)}</span>`:''}</span></span><span class="rc-more">소개 보기 <i aria-hidden="true">›</i></span></button><div class="face back rb"><div class="rb-head">${slot('photos',r.id)}<div class="rb-id"><div class="rb-tags"><span class="rc-fac f${fi}">${esc(r.faction)}</span>${chip}</div><div class="nm">${esc(r.name)}</div><div class="gp">${esc(r.title)}</div></div><button class="x" data-action="flip" data-id="${r.id}" aria-label="닫기">×</button></div><div class="rb-body"><div class="rb-sec"><span class="mini-kicker">인물 소개</span>${P(r.teaser)}</div><div class="rb-sec pub"><span class="mini-kicker">공개 소개</span>${P(r.public)}</div><button class="btn${mine?' mine':off?' taken':''}" data-action="role" data-id="${r.id}" ${off?'disabled':''}>${label}</button></div></div></div>`;}
 function invitePanel(){return `<section class="invite invite-primary" aria-label="친구 초대"><div class="iv-eyebrow">ROOM CREATED · 친구 초대</div><div class="iv-k">친구에게 이 코드를 보내주세요</div><div class="iv-code" aria-label="초대 코드">${esc(state.code)}</div><div class="iv-btns"><button class="btn sm iv-copy" data-action="copy-code">초대 코드 복사</button><button class="btn sm ghost" data-action="invite">초대 링크 복사</button>${navigator.share?'<button class="btn sm ghost" data-action="share-invite">공유하기</button>':''}</div><p class="iv-h">코드 또는 링크를 카톡방에 보내면 친구들이 바로 입장할 수 있어요.</p><div class="iv-next">${state.members.length}/${state.size}명 입장 · 모두 모이면 역할을 선택하고 게임을 시작해요</div></section>`;}
-function notifBar(){if(!('Notification' in window)||Notification.permission!=='default'||saved.get('nr-notif-dismiss'))return '';return `<div class="notifbar"><span>🔔 친구가 채팅을 보내면 알려드릴까요?</span><button class="btn sm" data-action="notif-ask">알림 켜기</button><button class="nx" data-action="notif-dismiss" aria-label="닫기">×</button></div>`;}
+function notifBar(){if(saved.get('nr-notif-dismiss'))return '';
+  if(isKakao)return kakaoBox(true);
+  if(isIOS&&!('Notification' in window)&&!standalone)return `<div class="notifbar"><span>📱 iPhone은 공유 버튼 → “홈 화면에 추가” 후 그 아이콘으로 열면 알림을 받을 수 있어요.</span><button class="nx" data-action="notif-dismiss" aria-label="닫기">×</button></div>`;
+  if(!('Notification' in window)||Notification.permission!=='default')return '';
+  return `<div class="notifbar"><span>🔔 <b>알림을 켜 두세요 (권장)</b> · 다른 앱을 보고 있어도 친구의 채팅과 단서 공개를 놓치지 않아요.</span><button class="btn sm" data-action="notif-ask">알림 켜기</button><button class="nx" data-action="notif-dismiss" aria-label="닫기">×</button></div>`;}
 function lobby(){const miss=state.roles.filter(r=>r.required&&!state.members.some(m=>m.role===r.id));
 return `${invitePanel()}${titleblk('CASE FILE · 대기실')}${notifBar()}
 <div class="members">${state.members.map(m=>{const r=m.role?roleOf(m.role):null;return `<span class="member ${m.ready?'ready':''}"><b>${esc(m.name)}</b>${r?' → '+esc(r.name):''} · ${m.ready?'준비 완료':r?'역할 선택':'입장'}${m.online?'':' · 자리 비움'}</span>`;}).join('')}</div>
@@ -123,7 +161,9 @@ const paneSecret=b=>{
   const sec=Array.isArray(b.secret)?b.secret.map(([t,x])=>`<div class="panel c-red"><h3>${esc(t)}</h3>${P(x)}</div>`).join(''):`<div class="panel c-red"><h3>당신만의 비밀</h3>${P(b.secret)}</div>`;
   const guide=(b.guide||[]).map(([t,a])=>`<h3 class="sec">${esc(t)}</h3><div class="panel">${glist(a)}</div>`).join('');
   const fin=b.final?`<h3 class="sec">최종 비밀 <small>정답 공개 후 열림</small></h3><div class="panel c-red">${b.final.map(x=>P(x)).join('')}</div>`:'';
-  return `${sec}<h3 class="sec">말하기 규칙</h3><div class="lie"><div class="hide"><b>거짓말 · 숨김 허용 범위</b>${fmt(b.lie)}</div></div>${guide}<h3 class="sec">개인 미션</h3><div class="panel">${P(b.mission)}</div>${fin}`;};
+  return `${sec}<h3 class="sec">말하기 규칙</h3><div class="lie"><div class="hide"><b>거짓말 · 숨김 허용 범위</b>${fmt(b.lie)}</div></div>${guide}<h3 class="sec" id="sec-mission">개인 미션</h3><div class="panel">${P(b.mission)}</div>${fin}`;};
+// 이야기 탭과 비밀 탭을 하나로 합친 화면: ① 나의 이야기 → ② 나만의 비밀(개인 미션 포함). 핵심 문구는 굵은 밑줄.
+const paneBook=b=>`<p class="em-note"><b class="em">굵은 밑줄</b>은 꼭 기억해야 할 핵심 내용이에요.</p><nav class="jump" aria-label="이 탭 안에서 이동"><button type="button" data-action="jump" data-id="sec-story">① 이야기</button><button type="button" data-action="jump" data-id="sec-secret">② 비밀 🔒</button><button type="button" data-action="jump" data-id="sec-mission">③ 개인 미션</button></nav><section class="part-sec" id="sec-story"><h2 class="part">① 나의 이야기<small>공개 소개와 인물 서사</small></h2>${paneStory(b)}</section><section class="part-sec" id="sec-secret"><h2 class="part red">② 나만의 비밀<small>🔒 다른 사람에게는 보이지 않아요</small></h2>${paneSecret(b)}</section>`;
 function paneMemo(){const v=saved.get('nr-memo:'+draftKey(),'');return `<p class="hint">나만 보는 추리 노트입니다. 이 기기에만 저장됩니다.</p><textarea class="memo" id="memo" maxlength="4000" placeholder="누가 무엇을 숨기고 있나요?">${esc(v)}</textarea><div class="savebar"><span class="st" id="memost">저장됨</span></div>`;}
 
 /* ================= 단서 ================= */
@@ -149,22 +189,35 @@ function paneReveal(){
   return `<p class="tabhelp">${esc(TH('clues'))}</p><div class="tokbar"><span class="lbl">정보공개 토큰 · 모두에게 공개할 때 1개 사용</span><div class="coins">${coins}</div></div>
 <h3 class="sec">내 봉인 기록 <small>나만 열람 · 공개는 내가 결정</small></h3>${mine.map(clueCard).join('')||'<div class="empty">역할을 정하고 사건이 시작되면 봉인 기록이 주어집니다.</div>'}
 <h3 class="sec">다른 인물의 봉인 기록</h3><div class="invlist ro">${others.map(r=>`<div class="inv-ro">${slot('photos',r.id)}<span><b>${esc(r.name)}</b><small>${esc(r.title)}</small><small>${info(r)}</small></span></div>`).join('')}</div><p class="hint">다른 인물의 봉인 기록은 본인이 공개해야만 볼 수 있어요. 공개된 기록은 단서 탭에 모입니다.</p>`;}
+const isReveal=()=>state?.scenario_meta?.token_mode==='reveal';
+function tokenCoins(){const total=state.me.tokens_total??({r1:1,r2:2,r3:3,final:3,ending:3}[state.phase]||0),left=state.me.tokens;
+  return (justSpent?'<span class="coin fly">1</span>':'')+Array.from({length:Math.max(total,left)},(_,i)=>`<span class="coin ${i<left?'':'ghost'}">1</span>`).join('');}
+// 내 단서 탭: 내가 받은 단서만. 토큰 없이 읽고, 공개 여부는 내가 정한다.
+function paneMine(){const mine=state.clues.filter(c=>c.own);
+  return `<p class="tabhelp">${esc(TH('mine'))}</p><h3 class="sec">내 단서 <small>토큰 없이 열람 · 공개는 내가 결정</small></h3>${mine.map(clueCard).join('')||'<div class="empty">조사가 시작되면 단서가 공개됩니다.</div>'}`;}
+// 조사 탭: ① 인물 고르기(목록) → ② 조사실(그 인물의 봉투만 보이는 별도 화면). 내 단서는 '내 단서' 탭에 따로 있다.
 function paneClues(){
-  if(state.scenario_meta?.token_mode==='reveal')return paneReveal();
-  const total={r1:1,r2:2,r3:3,final:3,ending:3}[state.phase]||0,left=state.me.tokens;
-  const coins=(justSpent?'<span class="coin fly">1</span>':'')+Array.from({length:Math.max(total,left)},(_,i)=>`<span class="coin ${i<left?'':'ghost'}">1</span>`).join('');
+  if(isReveal())return paneReveal();
   const others=state.roles.filter(r=>r.id!==state.me.role);if(!others.some(r=>r.id===invTarget))invTarget=others[0]?.id||'';
-  const t=others.find(r=>r.id===invTarget),mine=state.clues.filter(c=>c.own);
-  const info=r=>{const w=who(r.id),cs=state.clues.filter(c=>c.owner===r.id);return `${esc(w.real||'참고인')} · 조사 ${cs.filter(c=>c.claimed_by).length}/${cs.length}`;};
-  return `<p class="tabhelp">${esc(TH('clues'))}</p><div class="tokbar"><span class="lbl">조사 토큰 · 단계마다 1개 지급</span><div class="coins">${coins}</div></div>
-<h3 class="sec">내 단서 <small>토큰 없이 열람</small></h3>${mine.map(clueCard).join('')||'<div class="empty">조사가 시작되면 단서가 공개됩니다.</div>'}
-<h3 class="sec">다른 인물 조사</h3><div class="invlist">${others.map(r=>`<button class="${r.id===invTarget?'on':''}" data-action="inv" data-id="${r.id}">${slot('photos',r.id)}<span><b>${esc(r.name)}</b><small>${esc(r.title)}</small><small>${info(r)}</small></span></button>`).join('')}</div>
-${t?`<div class="doc invhead"><div class="ph">${slot('photos',t.id)}</div><div><div class="nm">${esc(t.name)}</div><div class="job">${esc(t.title)}</div><div class="meta">${info(t)}</div>${fBadge(t.faction)}</div></div>${state.clues.filter(c=>c.owner===t.id).map(clueCard).join('')}`:''}`;}
+  const t=others.find(r=>r.id===invTarget);
+  const prog=r=>{const cs=state.clues.filter(c=>c.owner===r.id);return `조사 ${cs.filter(c=>c.claimed_by).length}/${cs.length}`;};
+  const coins=`<div class="tokbar"><span class="lbl">조사 토큰 · 봉투 하나를 뜯을 때 1개 사용</span><div class="coins">${tokenCoins()}</div></div>`;
+  if(!invOpen||!t)return `<p class="tabhelp">${esc(TH('clues'))}</p>${coins}<h3 class="sec">조사할 인물을 고르세요 <small>누르면 조사실이 열려요</small></h3><div class="invlist">${others.map(r=>`<button data-action="inv" data-id="${r.id}">${slot('photos',r.id)}<span><b>${esc(r.name)}</b><small>${esc(r.title)}</small><small>${esc(who(r.id).real||'참고인')} · ${prog(r)}</small></span></button>`).join('')}</div>`;
+  return `<div class="invroom"><div class="ir-top"><button class="ir-back" data-action="inv-back">← 인물 목록</button><div class="coins">${tokenCoins()}</div></div><div class="ir-who">${slot('photos',t.id)}<div><span class="ir-k">🕵 조사 중</span><b>${esc(t.name)}</b><small>${esc(t.title)} · ${esc(who(t.id).real||'참고인')} · ${prog(t)}</small></div></div><p class="ir-help">봉인된 단서를 눌러 토큰 1개로 뜯어요. 열어 본 단서는 “공개하기”로 알릴 수 있어요.</p>${state.clues.filter(c=>c.owner===t.id).map(clueCard).join('')}<button class="ir-back wide" data-action="inv-back">← 다른 인물 조사하기</button></div>`;}
 function paneBoard(){
   const pub=state.clues.filter(c=>c.shared&&c.readable),toMe=state.clues.filter(c=>c.readable&&c.granted_by&&!c.shared),byMe=state.clues.filter(c=>c.readable&&c.granted_to?.length&&!c.shared);
   const sec=(t,none,arr)=>`<h3 class="sec">${t} <small>${arr.length}건</small></h3>${arr.length?arr.map(clueCard).join(''):`<div class="empty sm">${none}</div>`}`;
-  return `<p class="tabhelp">${esc(TH('board'))}</p>${sec('나에게만 공개된 단서','아직 나에게만 건네진 단서는 없어요.',toMe)}${sec('모두에게 공개된 단서','아직 공개된 단서가 없어요. 조사 탭에서 단서를 열고 “공개하기”로 알려 보세요.',pub)}${sec('내가 일부에게 공개한 단서','고른 사람에게만 공개한 단서가 여기에 표시돼요.',byMe)}`;}
-function paneEvidence(){return `<p class="tabhelp">${esc(TH('evidence'))}</p>`+(state.evidence.length?state.evidence.map(e=>`<div class="clue v-evd"><div class="prov v-evd"><b>${e.npc?'NPC 기록':'공용 증거'}</b><span>시스템이 모두에게 공개</span></div><div class="ch"><b>${esc(e.title)}</b><span class="ev">${esc(state.phases.find(p=>p.id===e.phase).title)}</span></div><div class="im">${slot('evidence',e.id,'wide')}</div><div class="ct">${fmt(e.text)}</div>${e.asks?.length?`<div class="asks"><b>생각해볼 질문</b><ul>${e.asks.map(a=>`<li>${esc(a)}</li>`).join('')}</ul></div>`:''}</div>`).join(''):'<div class="empty">현장 조사 단계부터 공용 증거가 공개됩니다.<br>지금은 자신의 이야기부터 읽어보세요.</div>');}
+  return `<p class="tabhelp">${esc(TH('board'))}</p>${sec('나에게만 공개된 단서','아직 나에게만 건네진 단서는 없어요.',toMe)}${sec('모두에게 공개된 단서','아직 공개된 단서가 없어요. “내 단서”나 “조사” 탭에서 단서를 열고 “공개하기”로 알려 보세요.',pub)}${sec('내가 일부에게 공개한 단서','고른 사람에게만 공개한 단서가 여기에 표시돼요.',byMe)}`;}
+const evShort=e=>e.title.replace(/^E\d+\s*·\s*/,'').replace(/^NPC 기록\s*·\s*/,''),evCode=e=>(e.title.match(/^E\d+/)||['NPC'])[0];
+function paneEvidence(){
+  const list=state.evidence;
+  if(!list.length)return `<p class="tabhelp">${esc(TH('evidence'))}</p><div class="empty">현장 조사 단계부터 공용 증거가 공개됩니다.<br>지금은 자신의 이야기부터 읽어보세요.</div>`;
+  const open=list.find(e=>e.id===evOpen);
+  if(open){const i=list.indexOf(open),prev=list[i-1],next=list[i+1];
+    return `<div class="evbar"><button class="ir-back" data-action="ev-back">← 증거 목록</button><span>${i+1} / ${list.length}</span></div><div class="clue v-evd"><div class="prov v-evd"><b>${open.npc?'NPC 기록':'공용 증거'} · ${evCode(open)}</b><span>시스템이 모두에게 공개</span></div><div class="ch"><b>${esc(evShort(open))}</b><span class="ev">${esc(state.phases.find(p=>p.id===open.phase).title)}</span></div><div class="im">${slot('evidence',open.id,'wide')}</div><div class="ct">${fmt(open.text)}</div>${open.asks?.length?`<div class="asks"><b>생각해볼 질문</b><ul>${open.asks.map(a=>`<li>${esc(a)}</li>`).join('')}</ul></div>`:''}</div><div class="evnav"><button ${prev?`data-action="ev-open" data-id="${prev.id}"`:'disabled'}>← 이전</button><button ${next?`data-action="ev-open" data-id="${next.id}"`:'disabled'}>다음 →</button></div>`;}
+  const groups=[];list.forEach(e=>{const k=e.npc?'npc':e.phase,g=groups.find(x=>x.k===k)||(groups[groups.push({k,items:[]})-1]);g.items.push(e);});
+  const gname=g=>g.k==='npc'?'참고인 기록 (NPC)':`${state.phases.find(p=>p.id===g.k)?.title||''} 증거`;
+  return `<p class="tabhelp">${esc(TH('evidence'))}</p>`+groups.map(g=>`<h3 class="sec">${esc(gname(g))} <small>${g.items.length}개</small></h3><div class="evgrid">${g.items.map(e=>`<button class="evtile${e.npc?' npc':''}" data-action="ev-open" data-id="${e.id}"><span class="evc">${esc(evCode(e))}</span>${slot('evidence',e.id,'wide')}<b>${esc(evShort(e))}</b></button>`).join('')}</div>`).join('');}
 
 /* ================= 추리 ================= */
 const optLabel=(q,o)=>{if(q.id!=='culprit')return esc(o.label);const r=roleOf(o.id),m=memberByRole(o.id);return `<b>${esc(r.name)}</b> · ${esc(r.title)} <small class="cr">${esc(m?m.name:'참고인')}</small>`;};
@@ -235,7 +288,7 @@ function stagebar(){const g=guideOf(state.phase);if(!g||state.phase==='ending')r
 function renderRoom(){rememberForm();const idx=state.phases.findIndex(p=>p.id===state.phase),phase=state.phases[idx];
   const steps=`<div class="step-row">${state.phases.map((p,i)=>`<span class="${i===idx?'cur':i<idx?'done':''}">${String(i+1).padStart(2,'0')} ${esc(p.title)}</span>`).join('')}</div>`;
   const lobbyPhase=state.phase==='lobby';
-  const tabs=lobbyPhase?[]:[['story','이야기'],['time','시간표'],['secret','비밀'],['clues','조사'],['board','단서'],['evidence','공용 증거'],['memo','메모'],['deduce','추리'],...(state.phase==='ending'?[['ending','엔딩'],['archive','전체 기록']]:[])];
+  const tabs=lobbyPhase?[]:[['story','이야기·비밀'],['time','시간표'],...(isReveal()?[]:[['mine','내 단서']]),['clues','조사'],['board','공개 단서'],['evidence','공용 증거'],['memo','메모'],['deduce','추리'],...(state.phase==='ending'?[['ending','엔딩'],['archive','전체 기록']]:[])];
   if(!lobbyPhase&&!tabs.some(t=>t[0]===tab))tab='story';
   if(tab==='board')newShared=0;
   const g=catalog.guide?.[state.phase];if(g&&tab===g.tab)saved.set(visKey(),true);
@@ -246,9 +299,9 @@ function renderRoom(){rememberForm();const idx=state.phases.findIndex(p=>p.id===
   const kick=`${mw?esc(mw.name)+' <span class="cr">'+esc(mw.real)+'</span>':esc(me?.name||'')} · ${esc(phase.title)} · <span class="conn ${connected?'':'off'}" id="connection">${connected?'● 연결됨':'● 재연결 중'}</span>`;
   let body;
   if(lobbyPhase)body=lobby();
-  else{const b=state.book,pv=['story','time','secret','memo','deduce'].includes(tab);
-    const content={story:()=>paneStory(b),time:()=>paneTime(b),secret:()=>paneSecret(b),clues:paneClues,board:paneBoard,evidence:paneEvidence,memo:paneMemo,deduce:paneDeduce,ending:paneEnding,archive:paneArchive}[tab]();
-    body=`${steps}${notifBar()}${guideCard()}${stagebar()}${tab==='archive'||tab==='ending'?'':bookHead(b)}<nav class="tabs">${tabs.map(([k,l])=>`<button class="tab ${tab===k?'on':''} ${k===hl&&tab!==k?'hl':''} ${['story','time','secret','memo','deduce'].includes(k)?'pv':''}" data-action="tab" data-id="${k}">${l}${k===hl&&tab!==k?'<span class="new">NEW</span>':''}${k==='board'&&newShared>0&&tab!=='board'?`<span class="new">${newShared}</span>`:''}</button>`).join('')}</nav><section class="pane on ${pv?'pv':''}" data-wm="PRIVATE · 본인 열람" id="main">${content}</section>`;}
+  else{const b=state.book,pv=['story','time','mine','memo','deduce'].includes(tab);
+    const content={story:()=>paneBook(b),time:()=>paneTime(b),mine:paneMine,clues:paneClues,board:paneBoard,evidence:paneEvidence,memo:paneMemo,deduce:paneDeduce,ending:paneEnding,archive:paneArchive}[tab]();
+    body=`${steps}${notifBar()}${guideCard()}${stagebar()}${tab==='archive'||tab==='ending'?'':bookHead(b)}<nav class="tabs">${tabs.map(([k,l])=>`<button class="tab ${tab===k?'on':''} ${k===hl&&tab!==k?'hl':''} ${['story','time','mine','memo','deduce'].includes(k)?'pv':''}" data-action="tab" data-id="${k}">${l}${k===hl&&tab!==k?'<span class="new">NEW</span>':''}${k==='board'&&newShared>0&&tab!=='board'?`<span class="new">${newShared}</span>`:''}</button>`).join('')}</nav><section class="pane on ${pv?'pv':''}" data-wm="PRIVATE · 본인 열람" id="main">${content}</section>`;}
   const bar=MODEBAR[tab];
   $('#app').innerHTML=`${topbar(catalog.title,kick,right,true)}${bar&&!lobbyPhase?`<div class="modebar ${mode}"><span class="ic">${bar[0]}</span>${bar[1]}</div>`:''}<main class="wrap">${body}</main>`;
   const id=document.activeElement?.id;if(id&&document.getElementById(id)){const el=document.getElementById(id);if(formDrafts[id]!==undefined)el.value=formDrafts[id];}
@@ -296,8 +349,8 @@ function pushNotif({icon='💬',title,text,btn,action,id,kind=''}){
   box.appendChild(el);while(box.children.length>3)box.firstChild.remove();setTimeout(()=>el.remove(),9000);beep();try{navigator.vibrate?.([60,40,60]);}catch{}}
 function evInfo(ev){
   const by=idPlain(whoMember(ev.by)),to=(ev.to||[]).map(id=>whoMember(id).name).join(', ');
-  if(ev.all)return {icon:'📣',title:'단서가 공개되었어요',text:`${by}님이 단서 ‘${ev.title}’${eul(ev.title)} 모두에게 공개했습니다.`,where:'단서 탭 › 모두에게 공개된 단서'};
-  if(ev.to_me)return {icon:'🔐',title:'나에게만 공개된 단서',text:`${by}님이 나에게만 단서 ‘${ev.title}’${eul(ev.title)} 공개했습니다.`,where:'단서 탭 › 나에게만 공개된 단서'};
+  if(ev.all)return {icon:'📣',title:'단서가 공개되었어요',text:`${by}님이 단서 ‘${ev.title}’${eul(ev.title)} 모두에게 공개했습니다.`,where:'공개 단서 탭 › 모두에게 공개된 단서'};
+  if(ev.to_me)return {icon:'🔐',title:'나에게만 공개된 단서',text:`${by}님이 나에게만 단서 ‘${ev.title}’${eul(ev.title)} 공개했습니다.`,where:'공개 단서 탭 › 나에게만 공개된 단서'};
   return {icon:'🔒',title:'단서 공개 알림',text:`${by}님이 ${to}에게 단서를 공개했습니다. (내용은 비공개)`,where:''};}
 function handleIncoming(){
   const mx=state.messages.reduce((a,m)=>Math.max(a,m.id),0),fresh=state.messages.filter(m=>m.id>notifiedMsg&&incoming(m));notifiedMsg=Math.max(notifiedMsg,mx);
@@ -311,7 +364,7 @@ function handleEvents(){
   const evs=state.events||[],mx=evs.reduce((a,e)=>Math.max(a,e.id),0),fresh=evs.filter(e=>e.id>notifiedEv&&!e.mine);notifiedEv=Math.max(notifiedEv,mx);
   if(!primed)return;
   for(const ev of fresh){const i=evInfo(ev);if(ev.all||ev.to_me)newShared++;
-    pushNotif({icon:i.icon,title:i.title,text:i.text+(i.where?`\n📍 ${i.where}`:''),btn:i.where?'단서 탭 보기':'',action:'notif-tab',id:'board',kind:'clue'});sysNotify(i.title,i.text,'clue');}}
+    pushNotif({icon:i.icon,title:i.title,text:i.text+(i.where?`\n📍 ${i.where}`:''),btn:i.where?'공개 단서 탭 보기':'',action:'notif-tab',id:'board',kind:'clue'});sysNotify(i.title,i.text,'clue');}}
 
 /* ================= 단계 안내 팝업 · 튜토리얼 ================= */
 function showOverlay(prev,next){
@@ -332,17 +385,17 @@ function update(data){
     else{if(state.phase==='intro')tab='story';else if(state.phase!=='final')tab='evidence';accOpen.add('guide-'+state.phase);showOverlay(prior,state.phase);}}
   else if(!prior&&state.phase==='ending')tab='ending';
   handleIncoming();handleEvents();
-  const signature=JSON.stringify([state.version,state.members.map(m=>[m.id,m.role,m.ready,m.online,m.submitted]),tab,archiveId,invTarget,connected,newShared,hlTab()]);
+  const signature=JSON.stringify([state.version,state.members.map(m=>[m.id,m.role,m.ready,m.online,m.submitted]),tab,archiveId,invTarget,invOpen,evOpen,connected,newShared,hlTab()]);
   if(signature!==lastSig){lastSig=signature;renderRoom();}
   renderChat();markUnread();updateClock();primed=true;
   if(state.phase==='ending'&&state.result&&!cineOn&&!saved.get(cineKey()))startCine();}
 function updateClock(){const el=$('#clock');if(!el||!state)return;if(!state.deadline){el.textContent=state.phase==='ending'?'CLOSED':'LOBBY';return;}const left=Math.max(0,Math.ceil((state.deadline*1000-Date.now()-clockOffset)/1000));el.textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');}
 async function poll(){clearTimeout(pollTimer);if(!session)return;try{const data=await api(`rooms/${session.code}/state`);connected=true;session.member_id=data.me.id;saved.set('nr-session',session);update(data);}catch(e){connected=false;const el=$('#connection');if(el){el.classList.add('off');el.textContent='● 재연결 중';}else{toast(e.message);landing();return;}}pollTimer=setTimeout(poll,document.hidden?4000:2500);}
 async function act(action,body={}){if(busy)return false;busy=true;try{const data=await api(`rooms/${session.code}/${action}`,body);connected=true;if(action==='leave'){saved.set('nr-session',null);session=null;landing();}else update(data);return true;}catch(e){toast(e.message);return false;}finally{busy=false;}}
-async function copy(text){try{await navigator.clipboard.writeText(text);toast('복사했습니다. 친구에게 바로 보내세요!');return true;}catch{const d=$('#confirm');$('#confirm-title').textContent='아래 내용을 길게 눌러 복사해주세요';$('#confirm-text').textContent=text;d.showModal();return false;}}
+async function copy(text,msg){try{await navigator.clipboard.writeText(text);toast(msg||'복사했습니다. 친구에게 바로 보내세요!');return true;}catch{const d=$('#confirm');$('#confirm-title').textContent='아래 내용을 길게 눌러 복사해주세요';$('#confirm-text').textContent=text;d.showModal();return false;}}
 
 /* ================= 이벤트 ================= */
-document.addEventListener('error',e=>{const t=e.target;if(t.tagName==='IMG'&&t.hasAttribute('data-slot')){missing.add(t.getAttribute('src'));const wide=t.closest('.slot.wide');if(wide)(wide.closest('.im')||wide).remove();else t.remove();}},true);
+document.addEventListener('error',e=>{const t=e.target;if(t.tagName==='IMG'&&t.hasAttribute('data-slot')){missing.add(t.getAttribute('src'));t.closest('.slot')?.classList.add('ph');t.remove();}},true);
 document.addEventListener('visibilitychange',()=>{if(state)markUnread();});
 document.addEventListener('keydown',e=>{if(!$('#tutorial').classList.contains('on'))return;if(e.key==='Escape')closeTutorial();else if(e.key==='ArrowRight')showTutorial(tutIdx+1);else if(e.key==='ArrowLeft')showTutorial(tutIdx-1);});
 document.addEventListener('click',async event=>{
@@ -370,7 +423,13 @@ document.addEventListener('click',async event=>{
   if(action==='acc'){accOpen.has(id)?accOpen.delete(id):accOpen.add(id);button.closest('.acc,.guidecard')?.classList.toggle('open');return;}
   if(action==='flip'){flipped.has(id)?flipped.delete(id):flipped.add(id);document.getElementById('card-'+id)?.classList.toggle('flipped');return;}
   if(action==='tab'){tab=id;renderRoom();window.scrollTo(0,0);return;}
-  if(action==='inv'){invTarget=id;renderRoom();return;}
+  if(action==='jump'){document.getElementById(id)?.scrollIntoView({behavior:'smooth',block:'start'});return;}
+  if(action==='copy-link'){await copy(location.href,'주소를 복사했어요. Safari나 Chrome에 붙여넣어 열어주세요.');return;}
+  if(action==='invite-clear'){history.replaceState(null,'','/');landing();return;}
+  if(action==='inv'){invTarget=id;invOpen=true;renderRoom();window.scrollTo(0,0);return;}
+  if(action==='inv-back'){invOpen=false;renderRoom();window.scrollTo(0,0);return;}
+  if(action==='ev-open'){evOpen=id;renderRoom();window.scrollTo(0,0);return;}
+  if(action==='ev-back'){evOpen='';renderRoom();window.scrollTo(0,0);return;}
   if(action==='archive'){archiveId=id;renderRoom();return;}
   if(action==='home'){if(state&&!await confirmInPage('시작 화면으로 갈까요?','방은 유지됩니다. 시작 화면의 ‘이어하기’로 돌아올 수 있어요.'))return;landing();return;}
   if(action==='copy-code'){const ok=await copy(state.code);if(ok){button.textContent='복사 완료 ✓';button.classList.add('copied');setTimeout(()=>{if(button.isConnected){button.textContent='초대 코드 복사';button.classList.remove('copied');}},2200);}return;}
@@ -392,11 +451,14 @@ document.addEventListener('input',e=>{
 });
 function input(){}
 document.addEventListener('change',e=>{
+  if(e.target.name==='scenario'){const ep=(catalog.scenarios||[]).find(x=>x.id===e.target.value),sel=$('#size');if(ep&&sel&&epReady(ep))sel.innerHTML=sizeOptions(ep);}
   if(e.target.id==='chat-target'){chatTarget=e.target.value;renderChat(true);}
   if(e.target.id==='share-all')syncShareAll('all');else if(e.target.name==='to'&&e.target.closest('#share-list'))syncShareAll('one');});
 document.addEventListener('submit',async e=>{
   const form=e.target;if(!['create-form','join-form','chat-form','deduction-form','share-form'].includes(form.id))return;e.preventDefault();
   const values=Object.fromEntries(new FormData(form)),button=form.querySelector('[type=submit]');button.disabled=true;
+  if(form.id==='create-form'||form.id==='join-form'){saved.set('nr-name',(values.name||'').trim());
+    if(values.notif&&notifAskable()){try{Promise.resolve(Notification.requestPermission()).then(p=>{if(p==='granted')toast('알림을 켰어요. 다른 앱을 보고 있어도 채팅과 단서 공개를 알려드려요.');}).catch(()=>{});}catch{}}}
   try{
     if(form.id==='create-form'||form.id==='join-form'){
       if(session&&!await confirmInPage('새로운 방으로 입장할까요?','이 기기에서는 한 번에 하나의 방에만 참여할 수 있어요. 새 방으로 들어가면 지금 방으로는 이 기기로 돌아올 수 없습니다.'))return;
