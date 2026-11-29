@@ -19,6 +19,14 @@ def _players_label(players):
         label += (" · " if label else "") + "·".join(str(n) for n in test) + "인 테스트 가능"
     return label
 
+# 시작 화면의 에피소드 선택 칸에 보여 주는 '업데이트 예정' 자리. 새 에피소드를 만들면 SCENARIOS 에 등록하고 여기서 한 칸을 지운다.
+UPCOMING = [
+    dict(id='soon-02', title='새로운 사건', summary='다음 에피소드를 준비하고 있어요.', players=[], players_label='', status='soon',
+         duration='', theme='noir', genre='', tagline='업데이트 예정', stamp='EPISODE 02'),
+    dict(id='soon-03', title='새로운 사건', summary='다음 에피소드를 준비하고 있어요.', players=[], players_label='', status='soon',
+         duration='', theme='noir', genre='', tagline='업데이트 예정', stamp='EPISODE 03'),
+]
+
 def catalog():
     # 신규 게임 생성 화면에는 현재 배포 대상으로 확정된 에피소드만 노출한다.
     # genre / tagline / stamp 는 시작 화면 에피소드 카드용 메타데이터다. 시나리오 모듈에 없으면 빈 값이다.
@@ -28,7 +36,7 @@ def catalog():
                  players=players, players_label=getattr(s, "PLAYERS_LABEL", None) or _players_label(players),
                  status='available', duration=getattr(s, "DURATION", None) or ('약 35분' if getattr(s, "TEST_REQUIRED_ROLES", None) else '약 50분'),
                  theme=getattr(s,'THEME','noir'),
-                 genre=getattr(s,'GENRE',''), tagline=getattr(s,'TAGLINE',''), stamp=getattr(s,'STAMP',''))]
+                 genre=getattr(s,'GENRE',''), tagline=getattr(s,'TAGLINE',''), stamp=getattr(s,'STAMP',''))] + [dict(u) for u in UPCOMING]
 
 def get_scenario(scenario_id=None):
     return SCENARIOS.get(scenario_id or DEFAULT_SCENARIO_ID)
