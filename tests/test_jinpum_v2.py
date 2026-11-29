@@ -108,40 +108,53 @@ class JinpumV2Tests(unittest.TestCase):
                 self.assertEqual(len(st['archive']), 8)
 
     # ---- 토큰 ----------------------------------------------------------------------------------
-    def test_token_economy_reveal_mode(self):
+    def test_token_economy_investigate_mode(self):
         people = self.start(4)
         art = self.owner(people, 'artist')
-        self.assertEqual(self.state(art)['me']['tokens'], 2)
-        st = self.to_phase(people, 'r1')
-        self.assertEqual((st['me']['tokens'], st['me']['tokens_total']), (3, 3))
-        self.assertEqual(st['scenario_meta']['token_mode'], 'reveal')
-        # 내 봉인 기록은 읽을 수 있고, 남의 기록은 열 수 없다
-        own = [c for c in self.state(art)['clues'] if c.get('own')]
-        self.assertEqual({c['id'] for c in own}, {'artist-1', 'artist-2'})
-        with self.assertRaises(GameError):
+        cur = self.owner(people, 'curator')
+        st = self.state(art)
+        self.assertEqual(st['scenario_meta']['token_mode'], 'investigate')
+        self.assertEqual((st['me']['tokens'], st['me']['tokens_total']), (0, 0))  # 브리핑에서는 토큰 없음
+        with self.assertRaises(GameError):  # 조사 단계가 아니면 열 수 없다
             self.act(art, 'investigate', {'clue': 'curator-1'})
-        # 일부에게만 보여주기는 무료
+        st = self.to_phase(people, 'r1')
+        art_st = self.state(art)
+        self.assertEqual((art_st['me']['tokens'], art_st['me']['tokens_total']), (3, 3))
+        # 내 단서는 토큰 없이 읽고, 내 단서를 조사 토큰으로 열 수는 없다
+        own = [c for c in art_st['clues'] if c.get('own')]
+        self.assertEqual({c['id'] for c in own}, {'artist-1', 'artist-2'})
+        self.assertTrue(all(c['readable'] for c in own))
+        with self.assertRaises(GameError):
+            self.act(art, 'investigate', {'clue': 'artist-1'})
+        # 남의 단서는 토큰 1개로 열고, 다른 사람에게는 내용이 보이지 않는다
+        self.act(art, 'investigate', {'clue': 'curator-1'})
+        self.assertEqual(self.state(art)['me']['tokens'], 2)
+        opened = {c['id']: c for c in self.state(art)['clues']}['curator-1']
+        self.assertTrue(opened['readable'] and opened['via'] == 'investigated')
+        seen_by_owner = {c['id']: c for c in self.state(cur)['clues']}['curator-1']
+        self.assertTrue(seen_by_owner['readable'] and seen_by_owner['own'])
         other = self.owner(people, 'heiress')
-        self.act(art, 'share', {'clue': 'artist-1', 'to': [other['member_id']] if 'member_id' in other else [self.state(other)['me']['id']]})
-        self.assertEqual(self.state(art)['me']['tokens'], 3)
-        # 전체 공개는 토큰 1개
+        self.assertFalse({c['id']: c for c in self.state(other)['clues']}['curator-1']['readable'])
+        with self.assertRaises(GameError):  # 이미 조사한 단서
+            self.act(other, 'investigate', {'clue': 'curator-1'})
+        # 내 단서 공개는 토큰이 들지 않는다(일부 → 전체)
+        other_id = self.state(other)['me']['id']
+        self.act(art, 'share', {'clue': 'artist-1', 'to': [other_id]})
         self.act(art, 'share', {'clue': 'artist-2', 'to': 'all'})
         self.assertEqual(self.state(art)['me']['tokens'], 2)
-        self.assertIn('artist-2', {c['id'] for c in self.state(self.owner(people, 'curator'))['clues']})
-        # 남의 기록은 공개할 수 없다
-        with self.assertRaises(GameError):
-            self.act(self.owner(people, 'curator'), 'share', {'clue': 'artist-1', 'to': 'all'})
+        self.assertIn('artist-2', {c['id'] for c in self.state(cur)['clues'] if c['readable']})
 
-    def test_public_reveal_needs_a_token(self):
+    def test_investigation_stops_when_tokens_run_out(self):
         people = self.start(4)
         art = self.owner(people, 'artist')
         self.to_phase(people, 'r1')
-        self.act(art, 'share', {'clue': 'artist-1', 'to': 'all'})
-        self.act(art, 'share', {'clue': 'artist-2', 'to': 'all'})
-        # 토큰이 남아 있어도 이미 공개한 기록을 다시 열 수는 없다 / 토큰 3 → 1
-        self.assertEqual(self.state(art)['me']['tokens'], 1)
+        for cid in ('curator-1', 'curator-2', 'heiress-1'):
+            self.act(art, 'investigate', {'clue': cid})
+        self.assertEqual(self.state(art)['me']['tokens'], 0)
+        with self.assertRaises(GameError):
+            self.act(art, 'investigate', {'clue': 'heiress-2'})
 
-    def test_no_reveal_before_first_investigation_round(self):
+    def test_no_share_before_first_investigation_round(self):
         people = self.start(4)
         with self.assertRaises(GameError):
             self.act(self.owner(people, 'artist'), 'share', {'clue': 'artist-1', 'to': 'all'})
@@ -244,6 +257,28 @@ class JinpumV2Tests(unittest.TestCase):
         times = dict((t, x) for t, x in J.NIGHT_TIMELINE)
         for t in ('20:45', '21:07', '21:10', '21:20', '21:45'):
             self.assertIn(t, times)
+
+
+    # ---- 가독성 강조(이야기·비밀 탭) ------------------------------------------------------------------
+    def test_emphasis_phrases_exist_and_keep_original_text(self):
+        import re
+        import importlib
+        for rid, phrases in J.EMPHASIS.items():
+            role = next(r for r in J.ROLES if r['id'] == rid)
+            blob = '\n'.join(role['story'])
+            for ph in phrases:
+                self.assertIn('**' + ph + '**', blob, f'{rid}: {ph}')
+            self.assertEqual(blob.count('**') % 2, 0, rid)
+        # 표기를 걷어내면 원문과 같아야 한다(글자는 바꾸지 않는다)
+        strip = lambda t: t.replace('**', '')
+        for r in J.ROLES:
+            self.assertTrue(all(strip(x) for x in r['story']))
+            for _, text in r['secret']:
+                self.assertEqual(text.count('**'), 2, r['id'])
+                self.assertTrue(text.startswith('**'))
+            self.assertEqual(r['mission'].count('**'), 2, r['id'])
+            self.assertIn('**', r['lie'])
+            self.assertNotIn('****', ''.join(r['story']) + r['lie'])
 
 
 if __name__ == '__main__':

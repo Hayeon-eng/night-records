@@ -63,7 +63,10 @@ class JinpumEpisodeTests(unittest.TestCase):
         self.assertEqual(DEFAULT_SCENARIO_ID, J2.ID)
         self.assertEqual(get_scenario().TITLE, '진품명품')
         self.assertIs(get_scenario(J.ID), J)
-        self.assertEqual([c['id'] for c in catalog()], [J2.ID])
+        # 플레이 가능한 에피소드는 진품명품 하나이고, 나머지는 '업데이트 예정' 자리표시(선택·생성 불가)다.
+        self.assertEqual([c['id'] for c in catalog() if c['status'] == 'available'], [J2.ID])
+        soon = [c for c in catalog() if c['status'] != 'available']
+        self.assertTrue(soon and all(c['status'] == 'soon' and get_scenario(c['id']) is None for c in soon))
         self.assertTrue(all('name' in role for role in J.ROLES))
 
 
